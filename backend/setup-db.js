@@ -3,7 +3,7 @@ const { Client } = require('pg');
 // --- Données initiales ---
 const carsData = [
     {
-      name: "JETOUR 1",
+      name: "JETOUR T1",
       category: "SUV / Crossovers",
       price: "120 000 FCFA/jour",
       image: "assets/voiture1.jpg",
