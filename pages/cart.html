@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Votre Panier - Douala Drive</title>
+  <meta name="description" content="Consultez votre sélection de véhicules de luxe prêts à être réservés.">
+  <link rel="icon" href="../assets/logo.jpg">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+  <style>
+    .loading-placeholder {
+      background: linear-gradient(90deg, #334155 25%, #475569 50%, #334155 75%);
+      background-size: 200% 100%;
+      animation: loading 1.5s infinite;
+    }
+    @keyframes loading {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased">
+
+<header class="sticky top-0 z-50 backdrop-blur-md bg-slate-950/80 border-b border-slate-800/50">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+    <a href="../index.html" class="text-xl font-bold tracking-tight">Douala<span class="text-amber-400">Drive</span></a>
+    <nav class="hidden md:flex items-center gap-6 text-sm">
+      <a href="../index.html#fleet" class="hover:text-amber-300 transition-colors">Flotte</a>
+      <a href="./booking.html" class="hover:text-amber-300 transition-colors">Réserver</a>
+      <a href="../index.html#about" class="hover:text-amber-300 transition-colors">À propos</a>
+      <a href="../index.html#contact" class="hover:text-amber-300 transition-colors">Contact</a>
+      <a href="./cart.html" id="cart-link" class="relative flex items-center hover:text-amber-300 transition-colors">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+        <span id="cart-counter" class="absolute -top-2 -right-3 bg-amber-400 text-slate-900 text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center">0</span>
+      </a>
+    </nav>
+    <button class="md:hidden" id="menuToggle">
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+    </button>
+  </div>
+</header>
+
+<main class="max-w-4xl mx-auto px-4 py-12">
+  <h1 class="text-3xl md:text-4xl font-bold mb-8 text-center">Votre Panier</h1>
+  
+  <div id="cart-container" class="space-y-6">
+    <!-- Les éléments du panier seront injectés ici par JavaScript -->
+  </div>
+
+  <div id="cart-empty" class="hidden text-center py-16">
+    <p class="text-slate-400 text-lg">Votre panier est actuellement vide.</p>
+    <a href="../index.html#fleet" class="mt-6 inline-block px-8 py-3 rounded-xl bg-amber-400 text-slate-900 font-semibold hover:bg-amber-300 transition-all">Découvrir notre flotte</a>
+  </div>
+
+  <div id="cart-summary" class="hidden mt-12 pt-6 border-t border-slate-800 text-right">
+    <button id="clear-cart-btn" class="text-sm text-slate-400 hover:text-red-400 transition-colors mb-4">Vider le panier</button>
+    <!-- D'autres éléments de résumé comme le total pourraient être ajoutés ici -->
+    <div class="mt-4">
+        <a href="./booking.html?from_cart=true" id="checkout-btn" class="px-8 py-4 rounded-xl bg-amber-400 text-slate-900 font-semibold hover:bg-amber-300 transition-all">
+            Passer à la réservation
+        </a>
+    </div>
+  </div>
+</main>
+
+<footer class="border-t border-slate-800/60 bg-slate-950/80 mt-20">
+  <div class="max-w-7xl mx-auto px-4 py-8 text-center text-sm text-slate-500">
+    © 2025 DoualaLuxuryRent. Tous droits réservés.
+  </div>
+</footer>
+
+<script src="../scripts/app.js?v=1.0.1"></script>
+<script>
+  // Ce script est spécifique à la page du panier
+  document.addEventListener('DOMContentLoaded', () => {
+    // La logique de rendu du panier sera dans app.js pour la centralisation
+    if(window.renderCartPage) {
+      window.renderCartPage();
+    }
+  });
+</script>
+
+</body>
+</html>

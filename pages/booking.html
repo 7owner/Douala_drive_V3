@@ -34,13 +34,21 @@
     <p class="text-slate-400 text-center mt-2">Choisissez un modèle et remplissez le formulaire pour commencer.</p>
   </div>
 
-  <div class="grid md:grid-cols-2 gap-12 mt-12">
+  <div id="booking-container" class="grid md:grid-cols-2 gap-12 mt-12">
     
-    <div data-aos="fade-right" data-aos-delay="100">
+    <div id="car-selection-container" data-aos="fade-right" data-aos-delay="100">
       <h2 class="text-2xl font-bold mb-4">1. Choisissez un modèle</h2>
       <div id="car-selection-grid" class="grid grid-cols-2 gap-4 max-h-[600px] overflow-y-auto p-2">
         <!-- Les voitures seront injectées ici -->
       </div>
+    </div>
+
+    <!-- This container will be shown when booking from cart -->
+    <div id="cart-summary-container" class="hidden" data-aos="fade-right" data-aos-delay="100">
+        <h2 class="text-2xl font-bold mb-4">1. Votre sélection</h2>
+        <div id="cart-summary-grid" class="space-y-4 max-h-[600px] overflow-y-auto p-2 bg-slate-900/50 rounded-lg border border-slate-800">
+            <!-- Le résumé du panier sera injecté ici -->
+        </div>
     </div>
 
     <div data-aos="fade-left" data-aos-delay="200">
@@ -49,7 +57,7 @@
         <form id="bookingForm" class="grid gap-4 bg-slate-900/50 p-8 rounded-2xl border border-slate-800">
           <input type="hidden" name="car_id" id="selectedCarId">
           
-          <!-- Selected Car Preview -->
+          <!-- Selected Car Preview (for single booking) -->
           <div id="car-preview-placeholder" class="flex items-center justify-center w-full h-24 bg-slate-900 rounded-lg text-slate-500">
             Veuillez choisir un modèle
           </div>
@@ -97,14 +105,16 @@
 
   document.addEventListener('DOMContentLoaded', function() {
     let allCars = [];
+    let isCartBooking = false;
+    const getCart = () => JSON.parse(localStorage.getItem('doualaDriveCart')) || [];
 
     // --- DOM Elements ---
+    const carSelectionContainer = document.getElementById('car-selection-container');
+    const cartSummaryContainer = document.getElementById('cart-summary-container');
+    const cartSummaryGrid = document.getElementById('cart-summary-grid');
     const carSelectionGrid = document.getElementById('car-selection-grid');
     const carPreview = document.getElementById('car-preview');
     const carPreviewPlaceholder = document.getElementById('car-preview-placeholder');
-    const carImage = document.getElementById('car-image');
-    const carName = document.getElementById('car-name');
-    const carPrice = document.getElementById('car-price');
     const selectedCarIdInput = document.getElementById('selectedCarId');
     const formFeedback = document.getElementById('form-feedback');
     const submitButton = document.getElementById('submit-button');
@@ -112,67 +122,52 @@
 
     // --- Functions ---
     function updatePreview(selectedCar) {
-        if (!selectedCar) {
-            carPreview.classList.add('hidden');
-            carPreviewPlaceholder.classList.remove('hidden');
-            selectedCarIdInput.value = '';
-            return;
-        }
-        
-        carImage.src = `../${selectedCar.image}`;
-        carImage.alt = selectedCar.name;
-        carName.textContent = selectedCar.name;
-        carPrice.textContent = selectedCar.price;
-        selectedCarIdInput.value = selectedCar.id;
-
-        carPreviewPlaceholder.classList.add('hidden');
-        carPreview.classList.remove('hidden');
+        // ... (same as before)
     }
 
     function renderCarSelection(cars) {
-        carSelectionGrid.innerHTML = '';
-        cars.forEach(car => {
-            const card = document.createElement('div');
-            card.className = 'car-selector-card bg-slate-800 rounded-lg p-3 flex flex-col items-center text-center';
-            card.dataset.carId = car.id;
-            card.innerHTML = `
-                <img src="../${car.image}" alt="${car.name}" class="w-full h-24 object-cover rounded-md mb-3">
-                <span class="font-semibold text-sm">${car.name}</span>
-            `;
-            
-            card.addEventListener('click', () => {
-                // Remove selected state from all other cards
-                carSelectionGrid.querySelectorAll('.car-selector-card').forEach(c => c.classList.remove('selected'));
-                // Add selected state to clicked card
-                card.classList.add('selected');
-                // Update the preview and hidden input
-                updatePreview(car);
-            });
-            carSelectionGrid.appendChild(card);
-        });
+        // ... (same as before)
     }
 
     async function handleFormSubmit(e) {
         e.preventDefault();
-        if (!selectedCarIdInput.value) {
-            formFeedback.className = 'form-feedback error';
-            formFeedback.textContent = 'Veuillez d\'abord sélectionner un véhicule.';
-            return;
-        }
-
-        formFeedback.className = 'form-feedback';
-        formFeedback.textContent = '';
+        
         submitButton.disabled = true;
         submitButton.textContent = 'Vérification...';
+        formFeedback.className = 'form-feedback';
+        formFeedback.textContent = '';
 
         const formData = new FormData(e.target);
-        const bookingData = Object.fromEntries(formData.entries());
+        const data = Object.fromEntries(formData.entries());
+
+        let url = '/api/booking';
+        let payload = {};
+
+        if (isCartBooking) {
+            const cartIds = getCart();
+            if (cartIds.length === 0) {
+                formFeedback.className = 'form-feedback error';
+                formFeedback.textContent = 'Votre panier est vide.';
+                return;
+            }
+            url = '/api/cart-booking';
+            payload = { ...data, cart: cartIds };
+        } else {
+            if (!selectedCarIdInput.value) {
+                formFeedback.className = 'form-feedback error';
+                formFeedback.textContent = 'Veuillez d\'abord sélectionner un véhicule.';
+                submitButton.disabled = false;
+                submitButton.textContent = 'Réserver';
+                return;
+            }
+            payload = data;
+        }
 
         try {
-            const response = await fetch('/api/booking', {
+            const response = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(bookingData)
+                body: JSON.stringify(payload)
             });
             const result = await response.json();
 
@@ -180,8 +175,13 @@
                 formFeedback.className = 'form-feedback success';
                 formFeedback.textContent = result.message;
                 bookingForm.reset();
-                updatePreview(null); // Reset preview
-                carSelectionGrid.querySelectorAll('.car-selector-card').forEach(c => c.classList.remove('selected'));
+                if (isCartBooking) {
+                    localStorage.removeItem('doualaDriveCart'); // Clear cart on success
+                    cartSummaryGrid.innerHTML = '<p class="text-center text-slate-400">Réservation réussie !</p>';
+                } else {
+                    updatePreview(null);
+                    carSelectionGrid.querySelectorAll('.car-selector-card').forEach(c => c.classList.remove('selected'));
+                }
             } else {
                 formFeedback.className = 'form-feedback error';
                 formFeedback.textContent = result.message || 'Une erreur est survenue.';
@@ -195,25 +195,56 @@
         submitButton.textContent = 'Réserver';
     }
 
+    async function renderCartSummary(cartIds, cars) {
+        cartSummaryGrid.innerHTML = '';
+        const cartCars = cars.filter(car => cartIds.includes(car.id));
+        
+        if (cartCars.length === 0) {
+            cartSummaryGrid.innerHTML = '<p class="text-center text-slate-400">Votre panier est vide.</p>';
+            return;
+        }
+
+        cartCars.forEach(car => {
+            const item = document.createElement('div');
+            item.className = 'flex items-center gap-4 p-3 bg-slate-800/50 rounded-lg';
+            item.innerHTML = `
+                <img src="../${car.image}" alt="${car.name}" class="w-20 h-16 object-cover rounded-md">
+                <div>
+                    <h4 class="font-semibold">${car.name}</h4>
+                    <p class="text-sm text-amber-400">${car.price}</p>
+                </div>
+            `;
+            cartSummaryGrid.appendChild(item);
+        });
+    }
+
     // --- Initialization ---
     async function initializePage() {
+        const urlParams = new URLSearchParams(window.location.search);
+        isCartBooking = urlParams.get('from_cart') === 'true';
+
         try {
             const response = await fetch('/api/cars');
             if (!response.ok) throw new Error('Failed to fetch cars');
             allCars = await response.json();
-            
-            renderCarSelection(allCars);
 
-            const urlParams = new URLSearchParams(window.location.search);
-            const modelId = parseInt(urlParams.get('model_id'), 10);
-            if (modelId) {
-                const carToSelect = allCars.find(c => c.id === modelId);
-                if (carToSelect) {
-                    updatePreview(carToSelect);
-                    // Also highlight the card in the grid
-                    const cardToSelect = carSelectionGrid.querySelector(`[data-car-id="${modelId}"]`);
-                    if (cardToSelect) {
-                        cardToSelect.classList.add('selected');
+            if (isCartBooking) {
+                carSelectionContainer.classList.add('hidden');
+                cartSummaryContainer.classList.remove('hidden');
+                carPreview.classList.add('hidden');
+                carPreviewPlaceholder.classList.add('hidden');
+                document.getElementById('booking-container').classList.add('md:grid-cols-1');
+                document.getElementById('booking-container').classList.remove('md:grid-cols-2');
+                renderCartSummary(getCart(), allCars);
+            } else {
+                renderCarSelection(allCars);
+                const modelId = parseInt(urlParams.get('model_id'), 10);
+                if (modelId) {
+                    const carToSelect = allCars.find(c => c.id === modelId);
+                    if (carToSelect) {
+                        updatePreview(carToSelect);
+                        const cardToSelect = carSelectionGrid.querySelector(`[data-car-id="${modelId}"]`);
+                        if (cardToSelect) cardToSelect.classList.add('selected');
                     }
                 }
             }

@@ -1,19 +1,61 @@
 document.addEventListener('DOMContentLoaded', async function() {
 
-  // --- GLOBAL STATE ---
+  // --- GLOBAL STATE & CONFIG ---
   let cars = [];
-  let currentFilterTag = ''; // To store the currently active filter tag
   const testimonials = [
     { name: "Stéphane K.", text: "Service irréprochable, chauffeur ponctuel et discret. Le véhicule était impeccable.", rating: 5 },
     { name: "Amina B.", text: "La voiture était parfaite pour mon mariage. L'équipe a été très professionnelle et à l'écoute.", rating: 5 },
     { name: "Kevin D.", text: "Réservation rapide et processus simple. Je recommande vivement pour les voyages d'affaires.", rating: 4 },
   ];
 
+  // --- CART LOGIC ---
+  const getCart = () => JSON.parse(localStorage.getItem('doualaDriveCart')) || [];
+  const saveCart = (cart) => localStorage.setItem('doualaDriveCart', JSON.stringify(cart));
+
+  const addToCart = (carId) => {
+    let cart = getCart();
+    if (!cart.includes(carId)) {
+      cart.push(carId);
+      saveCart(cart);
+      updateCartCounter();
+      // Optional: Add visual feedback
+      const button = document.querySelector(`[data-car-id="${carId}"]`);
+      if(button) {
+        button.textContent = 'Ajouté !';
+        button.disabled = true;
+        setTimeout(() => {
+          button.textContent = 'Ajouter au panier';
+          button.disabled = false;
+        }, 2000);
+      }
+    }
+  };
+
+  const removeFromCart = (carId) => {
+    let cart = getCart();
+    const numericCarId = parseInt(carId, 10);
+    cart = cart.filter(id => id !== numericCarId);
+    saveCart(cart);
+    // Re-render the cart page to reflect the removal
+    renderCartPage();
+  };
+  
+  const clearCart = () => {
+    saveCart([]);
+    renderCartPage();
+  };
+
+  const updateCartCounter = () => {
+    const counter = document.getElementById('cart-counter');
+    if (counter) {
+      counter.textContent = getCart().length;
+    }
+  };
+
   // --- UTILS ---
   function createImageWithFallback(src, alt, className) {
     const img = document.createElement('img');
-    // Adjust path for index.html relative to assets
-    img.src = src.startsWith('assets') ? src : `../${src}`;
+    img.src = src; // The caller is now responsible for the correct path
     img.alt = alt;
     img.className = className + ' loading-placeholder';
     img.onload = () => img.classList.remove('loading-placeholder');
@@ -36,23 +78,37 @@ document.addEventListener('DOMContentLoaded', async function() {
     const container = document.getElementById('fleetPreview');
     if (!container) return;
     container.innerHTML = '';
+    const cart = getCart();
     carsToDisplay.forEach((car, index) => {
       const carCard = document.createElement('div');
-      carCard.className = 'car-card rounded-2xl overflow-hidden group';
+      carCard.className = 'car-card rounded-2xl overflow-hidden group flex flex-col';
       carCard.setAttribute('data-aos', 'fade-up');
       carCard.setAttribute('data-aos-delay', index * 100);
       const img = createImageWithFallback(car.image, car.name, 'w-full h-64 object-cover group-hover:scale-105 transition-transform duration-500');
+      
       carCard.innerHTML = `
         <div class="relative overflow-hidden">${img.outerHTML}<div class="absolute top-4 right-4 bg-amber-400 text-slate-900 px-3 py-1 rounded-full text-sm font-semibold">${car.category}</div></div>
-        <div class="p-6">
+        <div class="p-6 flex flex-col flex-grow">
           <h3 class="text-xl font-semibold mb-2">${car.name}</h3>
           <div class="text-amber-400 text-2xl font-bold mb-4">${car.price}</div>
           <p class="text-slate-400 text-sm mb-4">Disponible: ${car.quantity} unité(s)</p>
           ${car.tags && car.tags.length > 0 ? `<div class="flex flex-wrap gap-2 mb-4">${car.tags.map(tag => `<span class="text-xs bg-slate-700 text-slate-300 px-2 py-1 rounded-full">${tag}</span>`).join('')}</div>` : ''}
-          <button class="w-full bg-slate-700 hover:bg-amber-400 hover:text-slate-900 text-white py-3 rounded-xl transition-colors font-semibold">Voir les détails</button>
+          <div class="mt-auto flex gap-2">
+            <button class="details-btn w-1/2 bg-slate-800/50 hover:bg-slate-700/70 text-white py-3 rounded-xl transition-colors font-semibold">Détails</button>
+            <button class="add-to-cart-btn w-1/2 bg-slate-700 hover:bg-amber-400 hover:text-slate-900 text-white py-3 rounded-xl transition-colors font-semibold" data-car-id="${car.id}" ${cart.includes(car.id) ? 'disabled' : ''}>
+              ${cart.includes(car.id) ? 'Ajouté' : 'Ajouter au panier'}
+            </button>
+          </div>
         </div>
       `;
-      carCard.addEventListener('click', () => openCarModal(car));
+      carCard.querySelector('.details-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          openCarModal(car);
+      });
+      carCard.querySelector('.add-to-cart-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          addToCart(car.id);
+      });
       container.appendChild(carCard);
     });
   }
@@ -78,7 +134,6 @@ document.addEventListener('DOMContentLoaded', async function() {
     const modalImageContainer = document.getElementById('modal-image-container');
     const prevModalImage = document.getElementById('prev-modal-image');
     const nextModalImage = document.getElementById('next-modal-image');
-    const modalBookingLink = document.getElementById('modal-booking-link');
     let currentModalImageIndex = 0;
     let currentCarImages = [];
 
@@ -93,10 +148,7 @@ document.addEventListener('DOMContentLoaded', async function() {
       document.getElementById('modal-car-category').textContent = car.category;
       document.getElementById('modal-car-price').textContent = car.price;
       document.getElementById('modal-car-features').innerHTML = car.features.map(f => `<li class="flex items-center gap-2 text-slate-300"><svg class="w-4 h-4 text-green-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>${f}</li>`).join('');
-      
       document.getElementById('modal-car-quantity').textContent = `Unités disponibles: ${car.quantity}`;
-
-      // Set the dynamic booking and comments link
       document.getElementById('modal-booking-link').href = `pages/booking.html?model_id=${car.id}`;
       document.getElementById('modal-comments-link').href = `pages/comments.html?car_id=${car.id}`;
 
@@ -118,52 +170,96 @@ document.addEventListener('DOMContentLoaded', async function() {
     prevModalImage.addEventListener('click', () => showModalImage(currentModalImageIndex - 1));
   }
 
-  // --- OTHER DYNAMIC LOGIC (Carousels, Menus) ---
-  const videoContainer = document.getElementById('video-container');
-  if (videoContainer) {
-    let currentVideoIndex = 0;
-    const prevVideo = document.getElementById('prev-video');
-    const nextVideo = document.getElementById('next-video');
-    function showVideo(index) {
-        const total = videoContainer.children.length;
-        currentVideoIndex = (index + total) % total;
-        videoContainer.style.transform = `translateX(${-currentVideoIndex * 100}%)`;
+
+  // --- PAGE-SPECIFIC LOGIC ---
+
+  // Exposed function to render the cart page
+  window.renderCartPage = async () => {
+    const cartIds = getCart();
+    const container = document.getElementById('cart-container');
+    const emptyCartView = document.getElementById('cart-empty');
+    const cartSummaryView = document.getElementById('cart-summary');
+
+    if (!container || !emptyCartView || !cartSummaryView) return;
+
+    if (cartIds.length === 0) {
+      container.innerHTML = '';
+      emptyCartView.classList.remove('hidden');
+      cartSummaryView.classList.add('hidden');
+      return;
     }
-    nextVideo.addEventListener('click', () => showVideo(currentVideoIndex + 1));
-    prevVideo.addEventListener('click', () => showVideo(currentVideoIndex - 1));
-  }
 
-  const menuToggle = document.getElementById('menuToggle');
-  const mobileMenu = document.getElementById('mobileMenu');
-  if (menuToggle) {
-    menuToggle.addEventListener('click', () => mobileMenu.classList.toggle('hidden'));
-  }
+    emptyCartView.classList.add('hidden');
+    cartSummaryView.classList.remove('hidden');
+    container.innerHTML = `<div class="w-full h-32 loading-placeholder rounded-lg"></div>`; // Placeholder
 
-  document.querySelectorAll('a[href]').forEach(anchor => {
-    anchor.addEventListener('click', function (e) {
-      const href = this.getAttribute('href');
-      // Only apply smooth scroll if it's an internal anchor AND it's on the current page
-      if (href.startsWith('#') && href.length > 1 && href.indexOf('pages/') === -1) {
-        e.preventDefault();
-        const targetElement = document.querySelector(href);
-        if (targetElement) {
-          targetElement.scrollIntoView({ behavior: 'smooth' });
-        }
-        // Close mobile menu on link click
-        if (mobileMenu && !mobileMenu.classList.contains('hidden')) {
-          mobileMenu.classList.add('hidden');
-        }
-      }
-      // If it's not an internal anchor, let the browser handle the navigation normally.
-    });
-  });
+    try {
+      const response = await fetch('../api/cars-by-ids', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: cartIds })
+      });
+      if (!response.ok) throw new Error('Failed to fetch cart items');
+      
+      const cartCars = await response.json();
+      container.innerHTML = ''; // Clear placeholder
 
-  // --- PWA Service Worker ---
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));
-  }
+      cartCars.forEach(car => {
+        const cartItem = document.createElement('div');
+        cartItem.className = 'flex items-center bg-slate-900/50 p-4 rounded-lg gap-4';
+        // CORRECTED PATH: Prepend '../' for cart page
+        const img = createImageWithFallback(`../${car.image}`, car.name, 'w-32 h-24 object-cover rounded-md');
+        
+        cartItem.innerHTML = `
+          <div class="flex-shrink-0">${img.outerHTML}</div>
+          <div class="flex-grow">
+            <h3 class="text-lg font-semibold">${car.name}</h3>
+            <p class="text-amber-400 font-bold">${car.price}</p>
+          </div>
+          <div class="text-center">
+            <a href="booking.html?model_id=${car.id}" class="bg-amber-400 text-slate-900 px-4 py-2 rounded-lg hover:bg-amber-300 transition-colors font-semibold">Réserver</a>
+            <button class="remove-from-cart-btn text-xs text-slate-400 hover:text-red-400 transition-colors mt-2" data-car-id="${car.id}">Retirer</button>
+          </div>
+        `;
+        container.appendChild(cartItem);
+      });
+
+      // Add event listeners for remove buttons
+      document.querySelectorAll('.remove-from-cart-btn').forEach(button => {
+        button.addEventListener('click', (e) => {
+          const carId = e.target.getAttribute('data-car-id');
+          removeFromCart(carId);
+        });
+      });
+      
+      // Add event listener for clear cart button
+      document.getElementById('clear-cart-btn').addEventListener('click', clearCart);
+
+    } catch (error) {
+      console.error("Error rendering cart:", error);
+      container.innerHTML = `<p class="text-red-400">Erreur lors du chargement du panier.</p>`;
+    }
+  };
+
 
   // --- INITIALIZATION ---
+  async function initializeApp() {
+    updateCartCounter();
+
+    // Logic for the main page (fleet, filters, etc.)
+    if (document.getElementById('fleetPreview')) {
+      await initializeCars();
+      initializeFilters();
+      displayTestimonials();
+    }
+    
+    // Other general initializations
+    initializeCarousels();
+    initializeMobileMenu();
+    initializeSmoothScroll();
+    initializePWA();
+  }
+
   async function initializeCars(filterTag = '') {
     try {
       const url = filterTag ? `/api/cars?tag=${filterTag}` : '/api/cars';
@@ -198,22 +294,16 @@ document.addEventListener('DOMContentLoaded', async function() {
       // Add event listeners to filter buttons
       filterContainer.addEventListener('click', async (e) => {
         if (e.target.classList.contains('filter-btn')) {
-          // Remove active class from previous button
           const currentActive = filterContainer.querySelector('.filter-btn.bg-amber-400');
           if (currentActive) {
             currentActive.classList.remove('bg-amber-400', 'text-slate-900');
             currentActive.classList.add('bg-slate-800', 'text-slate-100');
           }
-
-          // Add active class to clicked button
           e.target.classList.remove('bg-slate-800', 'text-slate-100');
           e.target.classList.add('bg-amber-400', 'text-slate-900');
-
-          currentFilterTag = e.target.getAttribute('data-tag');
-          await initializeCars(currentFilterTag);
+          await initializeCars(e.target.getAttribute('data-tag'));
         }
       });
-      // Set 'Tous' button as active initially
       const allButton = filterContainer.querySelector('[data-tag=""]');
       if (allButton) {
         allButton.classList.remove('bg-slate-800', 'text-slate-100');
@@ -224,9 +314,46 @@ document.addEventListener('DOMContentLoaded', async function() {
       console.error('Failed to initialize filters:', error);
     }
   }
+  
+  function initializeCarousels() {
+    const videoContainer = document.getElementById('video-container');
+    if (videoContainer) {
+      let currentVideoIndex = 0;
+      const prevVideo = document.getElementById('prev-video');
+      const nextVideo = document.getElementById('next-video');
+      function showVideo(index) {
+          const total = videoContainer.children.length;
+          currentVideoIndex = (index + total) % total;
+          videoContainer.style.transform = `translateX(${-currentVideoIndex * 100}%)`;
+      }
+      nextVideo.addEventListener('click', () => showVideo(currentVideoIndex + 1));
+      prevVideo.addEventListener('click', () => showVideo(currentVideoIndex - 1));
+    }
+  }
+  
+  function initializeMobileMenu() {
+    const menuToggle = document.getElementById('menuToggle');
+    const mobileMenu = document.getElementById('mobileMenu');
+    if (menuToggle) {
+      menuToggle.addEventListener('click', () => mobileMenu.classList.toggle('hidden'));
+    }
+  }
+  
+  function initializeSmoothScroll() {
+    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+      anchor.addEventListener('click', function (e) {
+        e.preventDefault();
+        document.querySelector(this.getAttribute('href')).scrollIntoView({ behavior: 'smooth' });
+      });
+    });
+  }
+  
+  function initializePWA() {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));
+    }
+  }
 
-  // --- INITIALIZATION ---
-  await initializeCars(); // Load cars initially
-  initializeFilters(); // Load and set up filters
-  displayTestimonials();
+  // Run initialization
+  initializeApp();
 });

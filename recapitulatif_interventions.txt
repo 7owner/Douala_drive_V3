@@ -1,0 +1,51 @@
+Récapitulatif des Interventions sur le Projet DoualaLuxuryRent
+
+Date : 8 octobre 2025
+
+Ce document résume les modifications, corrections et préparations au déploiement effectuées sur le projet.
+
+---
+
+### Intervention 1: Migration de la Base de Données de MySQL à PostgreSQL
+
+*   **Objectif :** Rendre le projet compatible avec une base de données PostgreSQL.
+*   **Comment :**
+    1.  **Mise à jour des dépendances :** J'ai installé la librairie `pg` (le pilote pour PostgreSQL) et désinstallé `mysql2` en modifiant le fichier `backend/package.json`.
+    2.  **Configuration de la connexion (`backend/db.js`) :** J'ai remplacé le code de connexion de `mysql2` par celui requis par `pg`, en utilisant un "pool" de connexions pour plus d'efficacité.
+    3.  **Adaptation des requêtes SQL (`backend/server.js`) :** J'ai parcouru tout le fichier du serveur pour mettre à jour la syntaxe des requêtes SQL afin qu'elle soit compatible avec PostgreSQL :
+        *   Remplacement des `?` par des placeholders numérotés (`$1`, `$2`, ...).
+        *   Remplacement de fonctions spécifiques à MySQL (comme `JSON_CONTAINS` et `DATE_FORMAT`) par leurs équivalents PostgreSQL (`@>` et `TO_CHAR`).
+        *   Adaptation de la manière de récupérer les résultats (ex: `rowCount` au lieu de `affectedRows`).
+    4.  **Mise à jour des scripts de la base de données (`backend/setup-db.js`, `backend/generate-fixtures.js`) :** J'ai entièrement réécrit ces fichiers pour utiliser la syntaxe PostgreSQL, notamment pour la création des tables (`SERIAL PRIMARY KEY` au lieu de `AUTO_INCREMENT`) et l'insertion des données.
+
+---
+
+### Intervention 2: Correction de Bugs et Améliorations
+
+*   **Objectif :** Résoudre des problèmes fonctionnels et améliorer l'expérience de développement.
+*   **Comment :**
+    1.  **Correction du total des véhicules (`backend/server.js`) :**
+        *   **Problème constaté :** Le tableau de bord affichait le nombre de modèles de voitures, et non le stock total.
+        *   **Solution :** J'ai modifié la requête SQL en remplaçant `SELECT COUNT(*)` par `SELECT SUM(quantity)` pour correctement additionner le stock de chaque modèle.
+    2.  **Résolution du problème de cache (`backend/server.js`) :**
+        *   **Problème constaté :** Les modifications des fichiers `.js` et `.css` n'étaient pas visibles sans forcer l'actualisation du navigateur.
+        *   **Solution :** J'ai modifié le middleware dans `server.js` pour qu'il envoie des en-têtes HTTP interdisant la mise en cache pour les fichiers `.html`, `.js`, et `.css`.
+
+---
+
+### Intervention 3: Préparation au Déploiement sur Render
+
+*   **Objectif :** Rendre le projet robuste et compatible avec un déploiement sur une plateforme cloud comme Render.
+*   **Comment :**
+    1.  **Connexion à la base de données de production (`backend/db.js`) :**
+        *   **Problème :** Les identifiants de la base de données étaient écrits en dur, ce qui n'est pas sécurisé.
+        *   **Solution :** J'ai modifié le code pour qu'il utilise une variable d'environnement (`DATABASE_URL`) lorsque le projet est en production, ce qui est la norme sur les plateformes comme Render.
+    2.  **Script de création de base de données non-destructif (`backend/setup-db.js`) :**
+        *   **Problème :** Le script initial effaçait et recréait les tables à chaque lancement, ce qui aurait effacé toutes les données de production à chaque déploiement.
+        *   **Solution :** J'ai réécrit le script pour qu'il utilise `CREATE TABLE IF NOT EXISTS` et qu'il n'insère les données initiales que si les tables sont vides.
+    3.  **Automatisation du setup (`backend/package.json`) :**
+        *   **Problème :** Le script de configuration de la base de données devait être lancé manuellement.
+        *   **Solution :** J'ai modifié le script `start` pour qu'il devienne `"node setup-db.js && node server.js"`. Cela garantit que la base de données est prête avant chaque démarrage du serveur.
+    4.  **Correction du script de déploiement (`backend/setup-db.js`) :**
+        *   **Problème constaté :** Lors du premier déploiement, j'ai remarqué que les données initiales avaient été effacées par erreur d'un de mes scripts précédents.
+        *   **Solution :** J'ai restauré les données des voitures et des commentaires dans le script `setup-db.js` pour assurer que la base de données soit correctement peuplée lors du déploiement.

@@ -1,7 +1,11 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
-const db = require('./db'); // Import our new database module
+require('dotenv').config(); // Charger les variables d'environnement
+const db = require('./db'); // Importer notre module de base de données
+const sgMail = require('@sendgrid/mail'); // Importer SendGrid
+
+sgMail.setApiKey(process.env.SENDGRID_API_KEY); // Configurer SendGrid
 
 const app = express();
 const port = 3000;
@@ -99,6 +103,34 @@ app.get('/api/comments', async (req, res) => {
     }
 });
 
+// Endpoint pour récupérer une liste de voitures par leurs IDs (pour le panier)
+app.post('/api/cars-by-ids', async (req, res) => {
+    const { ids } = req.body;
+
+    if (!ids || !Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({ success: false, message: "Un tableau d'IDs est requis." });
+    }
+
+    try {
+        // Utilise l'opérateur ANY de PostgreSQL pour faire correspondre les IDs dans le tableau
+        const query = 'SELECT * FROM cars WHERE id = ANY($1::int[])';
+        const cars = await db.query(query, [ids]);
+        
+        const parsedCars = cars.map(car => ({
+            ...car,
+            features: car.features || [],
+            details: car.details || [],
+            tags: car.tags || []
+        }));
+
+        res.status(200).json(parsedCars);
+    } catch (error) {
+        console.error("Error fetching cars by IDs:", error);
+        res.status(500).json({ success: false, message: "Erreur du serveur lors de la récupération des voitures." });
+    }
+});
+
+
 // --- ROUTES API ADMIN ---
 
 // Endpoint pour récupérer toutes les voitures (pour l'admin)
@@ -127,6 +159,10 @@ app.get('/api/admin/bookings', async (req, res) => {
             JOIN cars c ON b.car_id = c.id
             ORDER BY b.start_date DESC
         `);
+        // Forcer le navigateur à ne jamais mettre en cache cette réponse
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
         res.status(200).json(bookings);
     } catch (error) {
         console.error("Error fetching admin bookings:", error);
@@ -318,19 +354,24 @@ app.post('/api/booking', async (req, res) => {
 
     try {
         const carsResult = await db.query('SELECT quantity FROM cars WHERE id = $1', [car_id]);
+        
+        if (!carsResult || carsResult.length === 0) {
+            return res.status(404).json({ success: false, message: "Voiture non trouvée." });
+        }
+
         const car = carsResult[0];
-        if (!car || car.quantity <= 0) {
+        if (car.quantity <= 0) {
             return res.status(409).json({ success: false, message: "Désolé, ce modèle de véhicule n'est plus disponible." });
         }
 
         const overlappingBookings = await db.query(
             `SELECT id FROM bookings 
              WHERE car_id = $1 AND (
-                (start_date <= $2 AND end_date >= $3) OR 
-                (start_date <= $4 AND end_date >= $5) OR
-                (start_date >= $6 AND end_date <= $7)
+                (start_date <= $2 AND end_date >= $2) OR 
+                (start_date <= $3 AND end_date >= $3) OR
+                (start_date >= $2 AND end_date <= $3)
              )`,
-            [car_id, end_date, start_date, start_date, end_date, start_date, end_date]
+            [car_id, start_date, end_date]
         );
 
         if (overlappingBookings.length >= car.quantity) {
@@ -342,11 +383,42 @@ app.post('/api/booking', async (req, res) => {
 
         const insertQuery = `
             INSERT INTO bookings (car_id, start_date, end_date, customer_name, customer_phone, customer_email)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
         `;
         await db.query(insertQuery, [car_id, start_date, end_date, name, phone, email]);
 
         await db.query('UPDATE cars SET quantity = quantity - 1 WHERE id = $1', [car_id]);
+
+        // --- Logique d'envoi d'e-mail ---
+        try {
+            const carInfo = await db.query('SELECT name FROM cars WHERE id = $1', [car_id]);
+            const carName = carInfo[0].name;
+
+            const msg = {
+                to: email, // L'adresse e-mail du client
+                from: 'Doualadrive@outlook.com', 
+                subject: 'Confirmation de votre réservation chez DoualaLuxuryRent',
+                html: `
+                    <h1>Merci pour votre réservation !</h1>
+                    <p>Bonjour ${name},</p>
+                    <p>Nous avons le plaisir de vous confirmer votre réservation pour le véhicule suivant :</p>
+                    <ul>
+                        <li><strong>Véhicule :</strong> ${carName}</li>
+                        <li><strong>Début de la location :</strong> ${new Date(start_date).toLocaleDateString('fr-FR')}</li>
+                        <li><strong>Fin de la location :</strong> ${new Date(end_date).toLocaleDateString('fr-FR')}</li>
+                    </ul>
+                    <p>Nous vous contacterons bientôt pour finaliser les détails.</p>
+                    <p>L'équipe DoualaLuxuryRent</p>
+                `,
+            };
+
+            await sgMail.send(msg);
+            console.log('E-mail de confirmation envoyé avec succès à', email);
+
+        } catch (emailError) {
+            console.error("Erreur lors de l'envoi de l'e-mail de confirmation:", emailError);
+            // Ne pas bloquer la réponse au client même si l'e-mail échoue
+        }
 
         res.status(201).json({
             success: true, 
@@ -356,6 +428,98 @@ app.post('/api/booking', async (req, res) => {
     } catch (error) {
         console.error("Error creating booking:", error);
         res.status(500).json({ success: false, message: "Erreur du serveur lors de la création de la réservation." });
+    }
+});
+
+// Endpoint pour réserver un panier complet (transactionnel)
+app.post('/api/cart-booking', async (req, res) => {
+    const { cart, start_date, end_date, name, phone, email } = req.body;
+
+    if (!cart || !Array.isArray(cart) || cart.length === 0 || !start_date || !end_date || !name) {
+        return res.status(400).json({ success: false, message: "Informations de réservation incomplètes." });
+    }
+
+    const client = await db.pool.connect(); // Utilise le pool directement pour la transaction
+
+    try {
+        await client.query('BEGIN'); // Démarrer la transaction
+
+        // 1. Vérifier la disponibilité pour chaque voiture
+        for (const carId of cart) {
+            const carsResult = await client.query('SELECT name, quantity FROM cars WHERE id = $1', [carId]);
+            if (carsResult.rows.length === 0) {
+                throw new Error(`La voiture avec l'ID ${carId} n'existe pas.`);
+            }
+            const car = carsResult.rows[0];
+
+            const overlappingBookings = await client.query(
+                `SELECT COUNT(*) FROM bookings WHERE car_id = $1 AND (
+                    (start_date <= $2 AND end_date >= $2) OR
+                    (start_date <= $3 AND end_date >= $3) OR
+                    (start_date >= $2 AND end_date <= $3)
+                )`,
+                [carId, start_date, end_date]
+            );
+
+            if (parseInt(overlappingBookings.rows[0].count, 10) >= car.quantity) {
+                throw new Error(`Le véhicule '${car.name}' n'est pas disponible pour les dates sélectionnées.`);
+            }
+        }
+
+        // 2. Si tout est disponible, insérer les réservations et mettre à jour les quantités
+        for (const carId of cart) {
+            const insertQuery = `
+                INSERT INTO bookings (car_id, start_date, end_date, customer_name, customer_phone, customer_email)
+                VALUES ($1, $2, $3, $4, $5, $6)
+            `;
+            await client.query(insertQuery, [carId, start_date, end_date, name, phone, email]);
+            await client.query('UPDATE cars SET quantity = quantity - 1 WHERE id = $1', [carId]);
+        }
+
+        await client.query('COMMIT'); // Valider la transaction
+
+        // --- Logique d'envoi d'e-mail récapitulatif ---
+        try {
+            const carDetailsQuery = 'SELECT name, price FROM cars WHERE id = ANY($1::int[])';
+            const carDetailsResult = await db.query(carDetailsQuery, [cart]);
+
+            const carListHtml = carDetailsResult.map(car => `<li><strong>${car.name}</strong> - ${car.price}</li>`).join('');
+
+            const msg = {
+                to: email,
+                from: 'Doualadrive@outlook.com',
+                subject: 'Récapitulatif de votre réservation DoualaLuxuryRent',
+                html: `
+                    <h1>Merci pour votre réservation de groupe !</h1>
+                    <p>Bonjour ${name},</p>
+                    <p>Nous avons le plaisir de vous confirmer votre réservation pour les véhicules suivants :</p>
+                    <ul>${carListHtml}</ul>
+                    <hr>
+                    <p><strong>Période de location :</strong></p>
+                    <ul>
+                        <li><strong>Début :</strong> ${new Date(start_date).toLocaleDateString('fr-FR')}</li>
+                        <li><strong>Fin :</strong> ${new Date(end_date).toLocaleDateString('fr-FR')}</li>
+                    </ul>
+                    <p>Nous vous contacterons bientôt pour finaliser les détails.</p>
+                    <p>L\'équipe DoualaLuxuryRent</p>
+                `
+            };
+
+            await sgMail.send(msg);
+            console.log('E-mail de confirmation du panier envoyé avec succès à', email);
+
+        } catch (emailError) {
+            console.error("Erreur lors de l'envoi de l'e-mail de confirmation du panier:", emailError);
+        }
+
+        res.status(201).json({ success: true, message: "Toutes les voitures du panier ont été réservées avec succès !" });
+
+    } catch (error) {
+        await client.query('ROLLBACK'); // Annuler la transaction en cas d'erreur
+        console.error("Error during cart booking transaction:", error.message);
+        res.status(500).json({ success: false, message: error.message || "Erreur du serveur lors de la réservation du panier." });
+    } finally {
+        client.release(); // Libérer le client
     }
 });
 
