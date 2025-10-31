@@ -4,7 +4,7 @@ const path = require('path');
 const db = require('./db'); // Import our new database module
 
 const app = express();
-const port = 3000;
+const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.use(cors());
 app.use(express.json());
@@ -254,7 +254,7 @@ app.put('/api/admin/cars/:id', async (req, res) => {
     try {
         const query = 'UPDATE cars SET name = $1, category = $2, price = $3, image = $4, features = $5, details = $6, quantity = $7, tags = $8 WHERE id = $9';
         const values = [name, category, price, image, JSON.stringify(features || []), JSON.stringify(details || []), quantity, JSON.stringify(tags || []), id];
-        const result = await db.query(query, values);
+        const result = await db.pool.query(query, values);
         if (result.rowCount === 0) {
             return res.status(404).json({ success: false, message: "Voiture non trouvée." });
         }
@@ -274,7 +274,7 @@ app.delete('/api/admin/cars/:id', async (req, res) => {
             return res.status(409).json({ success: false, message: "Impossible de supprimer la voiture car elle a des réservations actives." });
         }
 
-        const result = await db.query('DELETE FROM cars WHERE id = $1', [id]);
+        const result = await db.pool.query('DELETE FROM cars WHERE id = $1', [id]);
         if (result.rowCount === 0) {
             return res.status(404).json({ success: false, message: "Voiture non trouvée." });
         }
@@ -294,12 +294,12 @@ app.delete('/api/admin/bookings/:id', async (req, res) => {
             return res.status(404).json({ success: false, message: "Réservation non trouvée." });
         }
 
-        const result = await db.query('DELETE FROM bookings WHERE id = $1', [id]);
+        const result = await db.pool.query('DELETE FROM bookings WHERE id = $1', [id]);
         if (result.rowCount === 0) {
             return res.status(404).json({ success: false, message: "Réservation non trouvée." });
         }
 
-        await db.query('UPDATE cars SET quantity = quantity + 1 WHERE id = $1', [booking[0].car_id]);
+        await db.pool.query('UPDATE cars SET quantity = quantity + 1 WHERE id = $1', [booking[0].car_id]);
 
         res.status(200).json({ success: true, message: "Réservation annulée avec succès." });
     } catch (error) {
