@@ -8,12 +8,12 @@ const sgMail = require('@sendgrid/mail'); // Importer SendGrid
 sgMail.setApiKey(process.env.SENDGRID_API_KEY); // Configurer SendGrid
 
 const app = express();
-const port = 3000;
+const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json());
 
-// Middleware pour désactiver le cache pour les fichiers statiques (HTML, JS, CSS)
+// 🔧 Désactiver le cache pour HTML/CSS/JS
 app.use((req, res, next) => {
   if (req.path.endsWith('.html') || req.path.endsWith('.js') || req.path.endsWith('.css')) {
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -23,9 +23,13 @@ app.use((req, res, next) => {
   next();
 });
 
-// Servir les fichiers statiques du répertoire parent (racine du projet)
-// Cela permet de charger index.html, app.js, etc.
+// 🧩 Servir les fichiers statiques depuis la racine du projet
 app.use(express.static(path.join(__dirname, '..')));
+
+// 🧭 Route principale — évite le H10 sur Heroku
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'index.html'));
+});
 
 // --- NOUVELLES ROUTES API ---
 
@@ -523,7 +527,11 @@ app.post('/api/cart-booking', async (req, res) => {
     }
 });
 
-app.listen(port, '0.0.0.0', () => {
-  console.log(`Serveur DoualaLuxuryRent (version DB) démarré sur le port ${port}`);
-  console.log(`Accédez à l'application sur http://localhost:${port}`);
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 Serveur DoualaLuxuryRent (version DB) démarré sur le port ${PORT}`);
+  if (process.env.NODE_ENV === 'production') {
+    console.log('✅ Application déployée sur Heroku.');
+  } else {
+    console.log(`🌐 Accédez localement à : http://localhost:${PORT}`);
+  }
 });
