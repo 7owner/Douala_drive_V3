@@ -5,7 +5,16 @@ require('dotenv').config(); // Charger les variables d'environnement
 const db = require('./db'); // Importer notre module de base de données
 const sgMail = require('@sendgrid/mail'); // Importer SendGrid
 
-sgMail.setApiKey(process.env.SENDGRID_API_KEY); // Configurer SendGrid
+// Configurer SendGrid uniquement si la clé est présente pour éviter un crash en dev
+if (process.env.SENDGRID_API_KEY) {
+  try {
+    sgMail.setApiKey(process.env.SENDGRID_API_KEY);
+  } catch (e) {
+    console.warn('SendGrid non initialisé (clé invalide). Les e-mails seront ignorés.');
+  }
+} else {
+  console.warn('SENDGRID_API_KEY manquant. Les e-mails de confirmation seront ignorés.');
+}
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -29,6 +38,20 @@ app.use(express.static(path.join(__dirname, '..')));
 // 🧭 Route principale — évite le H10 sur Heroku
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'index.html'));
+});
+
+// Health checks
+app.get('/healthz', (req, res) => {
+  res.status(200).json({ ok: true });
+});
+app.get('/healthz/db', async (req, res) => {
+  try {
+    if (!db.pool) return res.status(503).json({ ok: false, db: 'unconfigured' });
+    await db.query('SELECT 1');
+    res.status(200).json({ ok: true, db: 'ok' });
+  } catch (e) {
+    res.status(503).json({ ok: false, error: e.message });
+  }
 });
 
 // --- NOUVELLES ROUTES API ---
