@@ -6,91 +6,10 @@
   <title>Gestion des clients — Douala Drive</title>
   <link rel="icon" href="../assets/logo.jpg">
   <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    .badge { padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 600; }
-  </style>
-  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <style>.badge{padding:2px 8px;border-radius:9999px;font-size:12px;font-weight:600}</style>
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
   <meta http-equiv="Pragma" content="no-cache"/>
   <meta http-equiv="Expires" content="0"/>
-  <script>
-    document.addEventListener('DOMContentLoaded', () => {
-      const tbody = document.getElementById('rows');
-      const info = document.getElementById('info');
-
-      async function loadBookings() {
-        info.textContent = 'Chargement...';
-        try {
-          const res = await fetch('../api/admin/bookings', { credentials: 'same-origin' });
-          const data = await res.json();
-          tbody.innerHTML = '';
-          data.forEach(b => {
-            const tr = document.createElement('tr');
-            tr.className = 'border-b border-slate-800';
-            tr.innerHTML = `
-              <td class="px-3 py-2 text-slate-300">#${b.id}</td>
-              <td class="px-3 py-2">
-                <div class="flex items-center gap-2">
-                  <img src="../${b.car_image}" alt="" class="w-12 h-8 object-cover rounded"/>
-                  <div>
-                    <div class="font-semibold">${b.car_name}</div>
-                    <div class="text-xs text-slate-400">\ → \</div>
-                  </div>
-                </div>
-              </td>
-              <td class="px-3 py-2 text-slate-300">
-                <div class="font-semibold">${b.customer_name || ''}</div>
-                <div class="text-xs text-slate-400">${b.customer_phone || ''}</div>
-                <div class="text-xs text-slate-400">${b.customer_email || ''}</div>
-              </td>
-              <td class="px-3 py-2 text-center">
-                <input type="checkbox" ${b.paid ? 'checked' : ''} data-field="paid" class="h-4 w-4">
-              </td>
-              <td class="px-3 py-2 text-center">
-                <input type="checkbox" ${b.confirmed ? 'checked' : ''} data-field="confirmed" class="h-4 w-4">
-              </td>
-              <td class="px-3 py-2 text-center">
-                <span class="badge ${b.paid ? 'bg-green-700 text-green-100' : 'bg-slate-700 text-slate-200'}">${b.paid ? 'Payé' : 'Non payé}</span>
-              </td>
-            `;
-            // attach listeners
-            tr.querySelectorAll('input[type="checkbox"]').forEach(cb => {
-              cb.addEventListener('change', async (e) => {
-                const field = e.target.getAttribute('data-field');
-                let payload = { [field]: e.target.checked };
-                // RÃ¨gle mÃ©tier: si on confirme, on considÃ¨re aussi Payé
-                if (field === 'confirmed' && e.target.checked) {
-                  payload = { paid: true, confirmed: true };
-                }
-                try {
-                  const upd = await fetch(`../api/admin/bookings/${b.id}/status`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                  });
-                  const jr = await upd.json();
-                  if (!upd.ok || !jr.success) throw new Error(jr.message || 'Erreur MAJ');
-                  // refresh badge/row
-                  loadBookings();
-                } catch (err) {
-                  alert('Erreur: ' + err.message);
-                  // rollback visual state
-                  e.target.checked = !e.target.checked;
-                }
-              });
-            });
-            tbody.appendChild(tr);
-          });
-          info.textContent = data.length + ' rÃ©servation(s)';
-        } catch (e) {
-          info.textContent = 'Erreur de chargement';
-          console.error(e);
-        }
-      }
-
-      loadBookings();
-    });
-  </script>
 </head>
 <body class="bg-slate-950 text-slate-100">
   <header class="sticky top-0 z-50 backdrop-blur-md bg-slate-950/80 border-b border-slate-800/50">
@@ -109,7 +28,7 @@
       <form id="auth-form" class="grid md:grid-cols-3 gap-3">
         <label class="grid gap-1.5">
           <span class="text-sm text-slate-400">Utilisateur</span>
-          <input id="auth-username" class="px-3 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:border-amber-400 focus:ring-1 outline-none" placeholder="nouvel utilisateur">
+          <input id="auth-username" class="px-3 py-2.5 rounded-lg bg-slate-800 border border-slate-700 focus:border-amber-400 focus:ring-1 outline-none" placeholder="nouvel utilisateur" autocomplete="username">
         </label>
         <label class="grid gap-1.5">
           <span class="text-sm text-slate-400">Mot de passe</span>
@@ -119,7 +38,7 @@
           <button id="auth-save" type="button" class="px-4 py-2 rounded-lg bg-amber-400 text-slate-900 font-semibold hover:bg-amber-300">Enregistrer</button>
         </div>
       </form>
-      <p class="text-xs text-slate-500 mt-2">Astuce: après modification, votre navigateur vous redemandera l’authentification (Basic Auth) lors du prochain accès.</p>
+      <p class="text-xs text-slate-500 mt-2">Astuce: après modification, votre navigateur vous redemandera l'authentification (Basic Auth) lors du prochain accès.</p>
     </div>
     <div id="info" class="text-sm text-slate-400 mb-3">&mdash;</div>
     <div class="overflow-auto rounded-xl border border-slate-800">
@@ -127,10 +46,10 @@
         <thead class="bg-slate-900/60 text-slate-300">
           <tr>
             <th class="px-3 py-2 text-left">ID</th>
-            <th class="px-3 py-2 text-left">RÃ©servation</th>
+            <th class="px-3 py-2 text-left">Réservation</th>
             <th class="px-3 py-2 text-left">Client</th>
             <th id="hdr-paid" class="px-3 py-2">Payé</th>
-            <th class="px-3 py-2">ConfirmÃ©</th>
+            <th class="px-3 py-2">Confirmé</th>
             <th class="px-3 py-2">Statut</th>
           </tr>
         </thead>
@@ -138,16 +57,12 @@
       </table>
     </div>
   </main>
+
   <script>
     // Logout helper
     document.addEventListener('DOMContentLoaded', () => {
       const btn = document.getElementById('logout-btn');
-      if (btn) {
-        btn.addEventListener('click', () => {
-          // Naviguer vers l'endpoint qui renvoie 401 pour purger l'auth Basic
-          window.location.href = '../admin/logout';
-        });
-      }
+      if (btn) btn.addEventListener('click', () => { window.location.href = '../admin/logout'; });
     });
   </script>
   <script>
@@ -164,41 +79,89 @@
         }
       } catch (_) {}
     });
-  </script>\n  <script>\n    // Save admin credentials
+  </script>
+  <script>
+    // Save admin credentials
     document.addEventListener('DOMContentLoaded', () => {
       const btn = document.getElementById('auth-save');
-      if (btn) {
-        btn.addEventListener('click', async () => {
-          const username = (document.getElementById('auth-username') || {}).value || '';
-          const password = (document.getElementById('auth-password') || {}).value || '';
-          if (!username || !password) { alert('Renseignez utilisateur et mot de passe'); return; }
-          try {
-            const r = await fetch('../api/admin/auth', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
-            const j = await r.json();
-            if (!r.ok || !j.success) throw new Error(j.message || 'Erreur');
-            alert('Identifiants mis à jour. Ré-ouvrez la page pour ré-authentifier.');
-          } catch(err) {
-            alert('Erreur: ' + err.message);
-          }
-        });
+      if (!btn) return;
+      btn.addEventListener('click', async () => {
+        const username = (document.getElementById('auth-username') || {}).value || '';
+        const password = (document.getElementById('auth-password') || {}).value || '';
+        if (!username || !password) { alert('Renseignez utilisateur et mot de passe'); return; }
+        try {
+          const r = await fetch('../api/admin/auth', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+          const j = await r.json();
+          if (!r.ok || !j.success) throw new Error(j.message || 'Erreur');
+          alert('Identifiants mis à jour. Ré-ouvrez la page pour ré-authentifier.');
+        } catch(err) {
+          alert('Erreur: ' + err.message);
+        }
+      });
+    });
+  </script>
+  <script>
+    // Load bookings
+    document.addEventListener('DOMContentLoaded', () => {
+      const tbody = document.getElementById('rows');
+      const info = document.getElementById('info');
+      async function loadBookings() {
+        info.textContent = 'Chargement...';
+        try {
+          const res = await fetch('../api/admin/bookings', { credentials: 'same-origin' });
+          const data = await res.json();
+          tbody.innerHTML = '';
+          data.forEach(b => {
+            const tr = document.createElement('tr');
+            tr.className = 'border-b border-slate-800';
+            tr.innerHTML = `
+              <td class="px-3 py-2 text-slate-300">#${b.id}</td>
+              <td class="px-3 py-2">
+                <div class="flex items-center gap-2">
+                  <img src="../${b.car_image}" alt="" class="w-12 h-8 object-cover rounded"/>
+                  <div><div class="font-semibold">${b.car_name}</div></div>
+                </div>
+              </td>
+              <td class="px-3 py-2 text-slate-300">
+                <div class="font-semibold">${b.customer_name || ''}</div>
+                <div class="text-xs text-slate-400">${b.customer_phone || ''}</div>
+                <div class="text-xs text-slate-400">${b.customer_email || ''}</div>
+              </td>
+              <td class="px-3 py-2 text-center">
+                <input type="checkbox" ${b.paid ? 'checked' : ''} data-field="paid" class="h-4 w-4">
+              </td>
+              <td class="px-3 py-2 text-center">
+                <input type="checkbox" ${b.confirmed ? 'checked' : ''} data-field="confirmed" class="h-4 w-4">
+              </td>
+              <td class="px-3 py-2 text-center">
+                <span class="badge ${b.paid ? 'bg-green-700 text-green-100' : 'bg-slate-700 text-slate-200'}">${b.paid ? 'Payé' : 'Non payé'}</span>
+              </td>`;
+            tr.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+              cb.addEventListener('change', async (e) => {
+                const field = e.target.getAttribute('data-field');
+                let payload = { [field]: e.target.checked };
+                if (field === 'confirmed' && e.target.checked) payload = { paid: true, confirmed: true };
+                try {
+                  const upd = await fetch(`../api/admin/bookings/${b.id}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                  const jr = await upd.json();
+                  if (!upd.ok || !jr.success) throw new Error(jr.message || 'Erreur MAJ');
+                  loadBookings();
+                } catch (err) {
+                  alert('Erreur: ' + err.message);
+                  e.target.checked = !e.target.checked;
+                }
+              });
+            });
+            tbody.appendChild(tr);
+          });
+          info.textContent = data.length + ' Réservation(s)';
+        } catch (e) {
+          info.textContent = 'Erreur de chargement';
+          console.error(e);
+        }
       }
+      loadBookings();
     });
   </script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
