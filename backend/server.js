@@ -40,6 +40,26 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'index.html'));
 });
 
+// Admin logout helper: trigger a 401 to clear Basic Auth, then redirect
+app.get('/admin/logout', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('html').send(`<!doctype html><meta charset="utf-8"><title>Déconnexion…</title>
+  <style>body{font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;background:#0f172a;color:#e2e8f0;display:grid;place-items:center;height:100vh}</style>
+  <h1>Déconnexion…</h1>
+  <script>
+    (async () => {
+      try { await fetch('/admin/force-401', { cache: 'no-store' }); } catch (_) {}
+      location.href = '/pages/clients.html?logged_out=1';
+    })();
+  </script>`);
+});
+
+// Endpoint that always returns 401 to reset Basic credentials in the browser
+app.get('/admin/force-401', (req, res) => {
+  res.setHeader('WWW-Authenticate', 'Basic realm="DoualaDrive"');
+  res.status(401).send('Déconnecté');
+});
+
 // Health checks
 app.get('/healthz', (req, res) => {
   res.status(200).json({ ok: true });
