@@ -124,7 +124,6 @@ const connectionConfig = isProduction
         user: 'postgres',
         host: 'localhost',
         database: 'douala_rent',
-        password: 'admin',
         port: 5432,
     };
 
